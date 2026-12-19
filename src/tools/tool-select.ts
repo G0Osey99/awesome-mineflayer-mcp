@@ -37,6 +37,7 @@ export function registerToolSelect(reg: Registrar): void {
       } else {
         throw new ToolError("INVALID_ARGS", "Provide either x/y/z coordinates or a blockId.");
       }
+      ctx.windows.assertNoWindow("equip_tool_for_block");
       await (bot as any).tool.equipForBlock(block, {
         requireHarvest: args.requireHarvest,
         getFromChest: args.getFromChest,

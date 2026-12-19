@@ -14,16 +14,21 @@ export function registerVillager(reg: Registrar): void {
     description:
       "Walk up to and open trading with a villager entity (by id). Returns the list of trades with their input/output items, indices, disabled flag and max uses. Use trade_with_villager to execute a trade.",
     inputSchema: {
-      entityId,
+      entityId: entityId.optional().describe("Villager entity id; omit to take over a trade window the server already opened (e.g. an NPC shop)"),
     },
     annotations: { title: "Open villager" },
     timeoutMs: DEFAULT_ACTION_TIMEOUT_MS,
     handler: async (args, ctx) => {
       const bot = ctx.manager.requireBot();
-      const e = bot.entities[args.entityId];
-      if (!e) throw new ToolError("NOT_FOUND", `No entity with id ${args.entityId} is currently tracked.`);
-      const villager = await bot.openVillager(e);
-      ctx.windows.set("villager", villager);
+      let villager: import("mineflayer").Villager;
+      if (args.entityId == null) {
+        villager = await ctx.windows.requireVillager();
+      } else {
+        const e = bot.entities[args.entityId];
+        if (!e) throw new ToolError("NOT_FOUND", `No entity with id ${args.entityId} is currently tracked.`);
+        villager = await ctx.windows.openWith(() => bot.openVillager(e));
+        ctx.windows.set("villager", villager);
+      }
 
       // Trades can arrive a tick after the window opens; wait briefly if empty.
       if (!villager.trades || villager.trades.length === 0) {
@@ -74,7 +79,7 @@ export function registerVillager(reg: Registrar): void {
     timeoutMs: DEFAULT_ACTION_TIMEOUT_MS,
     handler: async (args, ctx) => {
       const bot = ctx.manager.requireBot();
-      const villager = ctx.windows.requireVillager();
+      const villager = await ctx.windows.requireVillager();
       const times = args.times ?? 1;
       await bot.trade(villager, args.tradeIndex, times);
       return { ok: true, tradeIndex: args.tradeIndex, times };

@@ -2,7 +2,7 @@
 
 import type { Bot } from "mineflayer";
 import type { Entity } from "prismarine-entity";
-import { round } from "../util/format.js";
+import { chatText, round } from "../util/format.js";
 import {
   serializeBlock,
   serializeEntity,
@@ -64,6 +64,10 @@ export function selfState(bot: Bot, detailed = false): Record<string, unknown> {
     vehicle: b.vehicle ? serializeEntity(b.vehicle as Entity, { detailed: false }) : null,
     usingHeldItem: b.usingHeldItem ?? false,
     isDigging: bot.targetDigBlock ? serializeBlock(bot.targetDigBlock, false) : null,
+    // Includes windows the server opened on its own (plugin menus, NPC shops).
+    openWindow: b.currentWindow
+      ? { id: b.currentWindow.id ?? null, type: b.currentWindow.type ?? null, title: chatText(b.currentWindow.title) }
+      : null,
     controlState,
     effects: e ? (e as any).effects ?? null : null,
     physicsEnabled: bot.physicsEnabled ?? true,

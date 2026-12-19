@@ -18,16 +18,19 @@ const { plugin: collectBlock } = collectblockPkg;
 const { plugin: toolPlugin } = toolPkg;
 
 /**
- * Wrap a plugin so any listener it registers for `from` is attached to `to`
- * instead. Used for plugins that still subscribe to a deprecated event name.
- * `bot.on` is only redirected while the plugin's own setup runs.
+ * Wrap a plugin so listeners it registers during setup go through `map`,
+ * which may rename the event or wrap the listener. `bot.on` is only
+ * redirected while the plugin's own setup runs.
  */
-export function withEventRename(plugin: Plugin, from: string, to: string): Plugin {
+export function withListenerMap(
+  plugin: Plugin,
+  map: (event: string | symbol, listener: (...args: any[]) => void) => [string | symbol, (...args: any[]) => void],
+): Plugin {
   return (bot, options) => {
     const hadOwn = Object.prototype.hasOwnProperty.call(bot, "on");
     const originalOn = bot.on as (event: string | symbol, listener: (...args: any[]) => void) => Bot;
     bot.on = function (this: Bot, event: string | symbol, listener: (...args: any[]) => void) {
-      return originalOn.call(this, event === from ? to : event, listener);
+      return originalOn.call(this, ...map(event, listener));
     } as Bot["on"];
     try {
       plugin(bot, options);
@@ -38,10 +41,28 @@ export function withEventRename(plugin: Plugin, from: string, to: string): Plugi
   };
 }
 
+/** Wrap a plugin so any listener it registers for `from` is attached to `to` instead. */
+export function withEventRename(plugin: Plugin, from: string, to: string): Plugin {
+  return withListenerMap(plugin, (event, listener) => [event === from ? to : event, listener]);
+}
+
 // mineflayer-pvp@1.3.2 (latest, unmaintained) listens on the deprecated
 // `physicTick` event, which makes mineflayer print a deprecation warning.
 // Both events fire on the same tick, so point it at `physicsTick`.
 const pvp = withEventRename(rawPvp as Plugin, "physicTick", "physicsTick");
+
+// armor-manager auto-equips picked-up armor by clicking inventory slots; with a
+// window open those clicks would land in that window instead. Skip then.
+const armorManagerSafe = withListenerMap(armorManager as unknown as Plugin, (event, listener) => {
+  if (event !== "playerCollect") return [event, listener];
+  return [
+    event,
+    function (this: Bot, ...args: any[]) {
+      if ((this as { currentWindow?: unknown })?.currentWindow) return;
+      listener.apply(this, args);
+    },
+  ];
+});
 
 /** Plugin presence flags reported by `get_loaded_plugins`. */
 export const PLUGIN_NAMES = [
@@ -61,7 +82,7 @@ export function loadPlugins(bot: Bot): void {
   bot.loadPlugin(collectBlock);
   bot.loadPlugin(toolPlugin);
   bot.loadPlugin(autoEat);
-  bot.loadPlugin(armorManager);
+  bot.loadPlugin(armorManagerSafe);
 }
 
 /** Report which plugin namespaces are actually attached to the bot. */

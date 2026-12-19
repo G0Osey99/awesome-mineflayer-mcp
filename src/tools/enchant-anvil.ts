@@ -4,7 +4,7 @@ import { z } from "zod";
 import { Vec3 } from "vec3";
 import type { Item } from "prismarine-item";
 import type { Registrar } from "./registry.js";
-import { coordsShape, itemRef } from "../schemas/common.js";
+import { itemRef, optionalCoordsShape } from "../schemas/common.js";
 import { ToolError } from "../util/errors.js";
 import { resolveItem } from "../util/resolve.js";
 import { serializeItem } from "../util/serialize.js";
@@ -58,11 +58,11 @@ export function registerEnchantAnvil(reg: Registrar): void {
     name: "enchant_item",
     group: "enchanting",
     description:
-      "Open the enchantment table at (x,y,z), insert an item (and lapis lazuli if available), and read or apply an enchantment offer. " +
+      "Open the enchantment table at (x,y,z) (or omit x/y/z to use an enchanting window the server already opened), insert an item (and lapis lazuli if available), and read or apply an enchantment offer. " +
       "Omit `choice` to just return the three offers (top/middle/bottom slots 0/1/2). Provide `choice` (0-2) to apply that offer and take the enchanted item back. " +
       "Requires line of sight / reach to the table and lapis lazuli in inventory to actually enchant.",
     inputSchema: {
-      ...coordsShape,
+      ...optionalCoordsShape,
       item: itemRef.describe("Item to enchant (name or id); must be in inventory"),
       choice: z
         .number()
@@ -76,14 +76,20 @@ export function registerEnchantAnvil(reg: Registrar): void {
     timeoutMs: DEFAULT_ACTION_TIMEOUT_MS,
     handler: async (args, ctx) => {
       const bot = ctx.manager.requireBot();
-      const block = bot.blockAt(new Vec3(args.x, args.y, args.z));
-      if (!block) {
+      const hasPos = args.x != null && args.y != null && args.z != null;
+      const block = hasPos ? bot.blockAt(new Vec3(args.x!, args.y!, args.z!)) : null;
+      if (hasPos && !block) {
         throw new ToolError("NOT_FOUND", `No block at (${args.x}, ${args.y}, ${args.z}).`);
       }
       const target = findInventoryItem(bot, args.item);
 
-      const table = (await bot.openEnchantmentTable(block)) as any;
-      ctx.windows.set("enchant", table);
+      let table: any;
+      if (block) {
+        table = await ctx.windows.openWith(() => bot.openEnchantmentTable(block));
+        ctx.windows.set("enchant", table);
+      } else {
+        table = await ctx.windows.requireEnchant();
+      }
 
       try {
         // Insert the target item.
@@ -132,12 +138,7 @@ export function registerEnchantAnvil(reg: Registrar): void {
       } catch (e) {
         throw e instanceof ToolError ? e : new ToolError("INTERNAL", String((e as Error)?.message ?? e));
       } finally {
-        try {
-          table.close?.();
-        } catch {
-          /* ignore */
-        }
-        ctx.windows.clear();
+        ctx.windows.closeIfCurrent(table);
       }
     },
   });
@@ -146,11 +147,11 @@ export function registerEnchantAnvil(reg: Registrar): void {
     name: "anvil_combine",
     group: "enchanting",
     description:
-      "Open the anvil at (x,y,z) and combine/repair two items (or rename a single item). " +
+      "Open the anvil at (x,y,z) (or omit x/y/z to use an anvil window the server already opened) and combine/repair two items (or rename a single item). " +
       "Identify each input either by inventory slot number (itemOneSlot/itemTwoSlot) or by item name/id (itemOne/itemTwo); slot wins if both are given. " +
       "Provide only the first item plus `name` to rename. Costs experience levels; result is taken back into inventory.",
     inputSchema: {
-      ...coordsShape,
+      ...optionalCoordsShape,
       itemOneSlot: z.number().int().optional().describe("Inventory slot of the first (base) item"),
       itemOne: itemRef.optional().describe("First (base) item by name/id (if itemOneSlot not given)"),
       itemTwoSlot: z.number().int().optional().describe("Inventory slot of the second (sacrifice/material) item"),
@@ -161,8 +162,9 @@ export function registerEnchantAnvil(reg: Registrar): void {
     timeoutMs: DEFAULT_ACTION_TIMEOUT_MS,
     handler: async (args, ctx) => {
       const bot = ctx.manager.requireBot();
-      const block = bot.blockAt(new Vec3(args.x, args.y, args.z));
-      if (!block) {
+      const hasPos = args.x != null && args.y != null && args.z != null;
+      const block = hasPos ? bot.blockAt(new Vec3(args.x!, args.y!, args.z!)) : null;
+      if (hasPos && !block) {
         throw new ToolError("NOT_FOUND", `No block at (${args.x}, ${args.y}, ${args.z}).`);
       }
 
@@ -191,8 +193,13 @@ export function registerEnchantAnvil(reg: Registrar): void {
         itemTwo = findInventoryItem(bot, args.itemTwo);
       }
 
-      const anvil = (await bot.openAnvil(block)) as any;
-      ctx.windows.set("anvil", anvil);
+      let anvil: any;
+      if (block) {
+        anvil = await ctx.windows.openWith(() => bot.openAnvil(block));
+        ctx.windows.set("anvil", anvil);
+      } else {
+        anvil = await ctx.windows.requireAnvil();
+      }
 
       try {
         // mineflayer's anvil always provides BOTH combine and rename, so the
@@ -212,12 +219,7 @@ export function registerEnchantAnvil(reg: Registrar): void {
       } catch (e) {
         throw e instanceof ToolError ? e : new ToolError("INTERNAL", String((e as Error)?.message ?? e));
       } finally {
-        try {
-          (anvil as { close?: () => void }).close?.();
-        } catch {
-          /* ignore */
-        }
-        ctx.windows.clear();
+        ctx.windows.closeIfCurrent(anvil);
       }
     },
   });

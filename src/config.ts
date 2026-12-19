@@ -168,3 +168,13 @@ export const VIEW_DISTANCE = readInt("MCP_VIEW_DISTANCE", 4);
 export const SCREENSHOT_BROWSER_CHANNEL = (process.env.MCP_SCREENSHOT_BROWSER_CHANNEL ?? "").trim();
 /** Explicit browser executable path (overrides channel). */
 export const SCREENSHOT_EXECUTABLE_PATH = (process.env.MCP_SCREENSHOT_EXECUTABLE_PATH ?? "").trim();
+
+/**
+ * How to answer server resource-pack requests: "accept" (default; some servers
+ * kick or stall login until a pack is accepted), "deny", or "ask" (leave it to
+ * the agent via respond_resource_pack).
+ */
+export const RESOURCE_PACK_POLICY: "accept" | "deny" | "ask" = (() => {
+  const v = (process.env.MCP_RESOURCE_PACK ?? "").trim().toLowerCase();
+  return v === "deny" || v === "ask" ? v : "accept";
+})();

@@ -143,6 +143,7 @@ export function registerBuild(reg: Registrar): void {
     annotations: { title: "Clear region", destructiveHint: true },
     handler: async (args, ctx) => {
       const bot = ctx.manager.requireBot();
+      ctx.windows.assertNoWindow("clear_region");
       const coords = enumerateBox(args.from, args.to);
       return clearBlocks(ctx, bot, coords, args.maxBlocks ?? 256);
     },
@@ -162,6 +163,7 @@ export function registerBuild(reg: Registrar): void {
     annotations: { title: "Dig tunnel", destructiveHint: true },
     handler: async (args, ctx) => {
       const bot = ctx.manager.requireBot();
+      ctx.windows.assertNoWindow("dig_tunnel");
       const p = bot.entity!.position;
       const sx = Math.floor(p.x);
       const sy = Math.floor(p.y);
@@ -200,6 +202,7 @@ export function registerBuild(reg: Registrar): void {
     annotations: { title: "Dig staircase", destructiveHint: true },
     handler: async (args, ctx) => {
       const bot = ctx.manager.requireBot();
+      ctx.windows.assertNoWindow("dig_staircase");
       const p = bot.entity!.position;
       const sx = Math.floor(p.x);
       const sy = Math.floor(p.y);
@@ -233,6 +236,7 @@ export function registerBuild(reg: Registrar): void {
     annotations: { title: "Fill region", destructiveHint: true },
     handler: async (args, ctx) => {
       const bot = ctx.manager.requireBot();
+      ctx.windows.assertNoWindow("fill_region");
       const resolved = resolveItem(bot.registry as any, args.block);
       const coords = enumerateBox(args.from, args.to);
       const origin = bot.entity?.position ?? new Vec3(0, 0, 0);

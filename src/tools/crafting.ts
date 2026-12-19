@@ -96,6 +96,7 @@ export function registerCrafting(reg: Registrar): void {
     annotations: { title: "Craft item" },
     handler: async (args, ctx) => {
       const bot = ctx.manager.requireBot();
+      ctx.windows.assertNoWindow("craft_item");
       const resolved = resolveItem(bot.registry as any, args.item);
       const id = resolved.id;
       const table = args.craftingTablePos

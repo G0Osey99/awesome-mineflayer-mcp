@@ -91,8 +91,6 @@ function affectedResources(type: string): string[] {
     case "breath":
     case "experience":
     case "forcedMove":
-    case "heldItemChanged":
-    case "status":
     case "mount":
     case "dismount":
     case "sleep":
@@ -100,8 +98,16 @@ function affectedResources(type: string): string[] {
     case "death":
       return ["bot://state"];
     case "playerCollect":
+    case "windowOpen":
     case "windowClose":
+    case "heldItemChanged":
+    case "inventoryChanged":
       return ["bot://inventory", "bot://state"];
+    case "game":
+      return ["bot://state"];
+    case "status":
+      // Connecting/disconnecting changes what every resource returns.
+      return ["bot://state", "bot://inventory", "world://entities", "world://players"];
     case "entitySpawn":
     case "entityGone":
       return ["world://entities"];

@@ -86,6 +86,7 @@ export function registerDigging(reg: Registrar): void {
     handler: async (args, ctx) => {
       const bot = ctx.manager.requireBot();
       if (args.itemName !== undefined) {
+        ctx.windows.assertNoWindow("place_block with itemName");
         const resolved = resolveItem(bot.registry as any, args.itemName);
         await bot.equip(resolved.id, "hand");
       }

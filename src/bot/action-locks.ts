@@ -7,7 +7,7 @@
  * fires so any in-flight `await` can bail out.
  */
 
-export type CancelReason = "superseded" | "manual" | "shutdown";
+export type CancelReason = "superseded" | "manual" | "shutdown" | "disconnected" | "died";
 
 export class CancelledError extends Error {
   readonly reason: CancelReason;

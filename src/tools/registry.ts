@@ -15,6 +15,8 @@ import { isGroupEnabled, READ_ONLY } from "../config.js";
 import { dataResult, errorResult, RawToolResult } from "../util/result.js";
 import { withTimeout } from "../util/async.js";
 import type { ToolContext } from "../context.js";
+import type { Bot } from "mineflayer";
+import { ToolError } from "../util/errors.js";
 
 /** Groups exempt from MCP_READ_ONLY filtering (connection management is not world-mutating). */
 const READ_ONLY_EXEMPT_GROUPS = new Set(["lifecycle"]);
@@ -45,6 +47,32 @@ export interface ToolDef<S extends z.ZodRawShape> {
   handler: (args: z.infer<z.ZodObject<S>>, ctx: ToolContext) => Promise<unknown> | unknown;
 }
 
+/** Reject if `bot` disconnects before `p` settles. */
+export function raceConnectionEnd<T>(p: Promise<T> | T, bot: Bot, name: string): Promise<T> {
+  if (!(p instanceof Promise)) return Promise.resolve(p);
+  return new Promise<T>((resolve, reject) => {
+    const onEnd = (reason: unknown): void => {
+      reject(
+        new ToolError(
+          "NOT_CONNECTED",
+          `The connection ended (${String(reason ?? "unknown")}) while '${name}' was running. Check get_connection_status.`,
+        ),
+      );
+    };
+    bot.once("end", onEnd);
+    p.then(
+      (v) => {
+        bot.removeListener("end", onEnd);
+        resolve(v);
+      },
+      (e) => {
+        bot.removeListener("end", onEnd);
+        reject(e);
+      },
+    );
+  });
+}
+
 export type Registrar = <S extends z.ZodRawShape>(def: ToolDef<S>) => void;
 
 export function makeRegistrar(ctx: ToolContext): Registrar {
@@ -62,7 +90,12 @@ export function makeRegistrar(ctx: ToolContext): Registrar {
 
     const callback = async (args: unknown): Promise<CallToolResult> => {
       try {
-        const run = def.handler((args ?? {}) as z.infer<z.ZodObject<S>>, ctx);
+        // Lifecycle tools manage the connection themselves; everything else
+        // fails fast if the connection drops mid-call instead of hanging on
+        // game events that will never arrive.
+        const bot = READ_ONLY_EXEMPT_GROUPS.has(def.group) ? null : ctx.manager.botOrNull();
+        let run = def.handler((args ?? {}) as z.infer<z.ZodObject<S>>, ctx);
+        if (bot) run = raceConnectionEnd(run, bot, def.name);
         const data =
           def.timeoutMs !== undefined ? await withTimeout(run, def.timeoutMs, `Tool '${def.name}'`) : await run;
         // A handler may return an already-built result (e.g. an image).

@@ -11,8 +11,9 @@
 import type { Bot } from "mineflayer";
 import type { Entity } from "prismarine-entity";
 import type { EventBus } from "./events.js";
-import { PROXIMITY_RADIUS } from "../config.js";
+import { PROXIMITY_RADIUS, RESOURCE_PACK_POLICY } from "../config.js";
 import { serializeVec3 } from "../util/serialize.js";
+import { chatText } from "../util/format.js";
 
 type Vec3Like = { x: number; y: number; z: number };
 
@@ -53,7 +54,21 @@ export function wireBotEvents(bot: Bot, events: EventBus): () => void {
   });
   on("actionBar", (msg: unknown) => events.push("actionBar", { text: String(msg ?? "") }));
   on("title", (title: unknown, type?: unknown) => events.push("title", { text: String(title ?? ""), type: type ?? null }));
-  on("resourcePack", (url: string) => events.push("resourcePack", { url }));
+  // mineflayer emits (url, hash), (uuid, url) or (url, uuid) depending on the packet.
+  on("resourcePack", (a: unknown, b: unknown) => {
+    const isUuid = (v: unknown): boolean => v != null && typeof v === "object";
+    const [url, uuid, hash] = isUuid(a)
+      ? [b, a, null]
+      : isUuid(b)
+        ? [a, b, null]
+        : [a, null, b];
+    events.push("resourcePack", {
+      url: url != null ? String(url) : null,
+      uuid: uuid != null ? String(uuid) : null,
+      hash: hash != null ? String(hash) : null,
+      response: RESOURCE_PACK_POLICY === "ask" ? "pending (call respond_resource_pack)" : RESOURCE_PACK_POLICY,
+    });
+  });
 
   // --- Lifecycle / vitals (end + kicked handled by BotManager for reconnect) ---
   on("login", () => events.push("login", { username: bot.username }));
@@ -75,14 +90,54 @@ export function wireBotEvents(bot: Bot, events: EventBus): () => void {
     }
   });
 
-  let lastHeldName: string | null = null;
+  // Dedup on slot + item so a server-forced slot switch between two stacks of
+  // the same item is still reported (count changes alone are not).
+  let lastHeld: string | null = null;
   on("heldItemChanged", () => {
     const name = bot.heldItem?.name ?? null;
-    if (name !== lastHeldName) {
-      lastHeldName = name;
-      events.push("heldItemChanged", { name });
+    const slot = bot.quickBarSlot ?? null;
+    const key = `${slot}:${name}`;
+    if (key !== lastHeld) {
+      lastHeld = key;
+      events.push("heldItemChanged", { name, slot });
     }
   });
+
+  // Gamemode / dimension changes only emit 'game'; report real changes.
+  let lastGame: string | null = null;
+  on("game", () => {
+    const gameMode = bot.game?.gameMode ?? null;
+    const dimension = bot.game?.dimension ?? null;
+    const key = `${gameMode}|${dimension}`;
+    if (lastGame !== null && key !== lastGame) events.push("game", { gameMode, dimension });
+    lastGame = key;
+  });
+
+  // Inventory changes the server makes (/give, shop purchases, kits) have no
+  // other event. Debounced to one summary per second.
+  const inv = (bot as any).inventory;
+  if (inv && typeof inv.on === "function") {
+    let invTimer: ReturnType<typeof setTimeout> | null = null;
+    const changed = new Set<number>();
+    const onSlot = (slot: number): void => {
+      changed.add(slot);
+      if (invTimer) return;
+      invTimer = setTimeout(() => {
+        invTimer = null;
+        try {
+          events.push("inventoryChanged", { slots: [...changed].sort((x, y) => x - y), emptySlots: inv.emptySlotCount?.() ?? null });
+        } catch {
+          /* ignore */
+        }
+        changed.clear();
+      }, 1_000);
+    };
+    inv.on("updateSlot", onSlot);
+    offs.push(() => {
+      inv.removeListener("updateSlot", onSlot);
+      if (invTimer) clearTimeout(invTimer);
+    });
+  }
 
   // --- Weather ---
   on("rain", () => events.push("rain", { isRaining: bot.isRaining }));
@@ -139,7 +194,9 @@ export function wireBotEvents(bot: Bot, events: EventBus): () => void {
   );
 
   // --- Windows / sleep / vehicles ---
-  on("windowOpen", (w: { id?: number; type?: unknown }) => events.push("windowOpen", { id: w?.id ?? null, type: w?.type ?? null }));
+  on("windowOpen", (w: { id?: number; type?: unknown; title?: unknown }) =>
+    events.push("windowOpen", { id: w?.id ?? null, type: w?.type ?? null, title: chatText(w?.title) }),
+  );
   on("windowClose", () => events.push("windowClose", null));
   on("sleep", () => events.push("sleep", null));
   on("wake", () => events.push("wake", null));

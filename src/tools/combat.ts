@@ -65,6 +65,7 @@ export function registerCombat(reg: Registrar): void {
         // pvp.attack() resolves once pursuit begins, NOT when the fight ends.
         // Real completion is the 'stoppedAttacking' event (target dead/lost or
         // stop()/forceStop()), so wait for that (or cancellation) before returning.
+        let botDied = false;
         await new Promise<void>((resolve) => {
           const bus = bot as unknown as {
             once: (e: string, cb: () => void) => void;
@@ -76,12 +77,26 @@ export function registerCombat(reg: Registrar): void {
           }
           const done = (): void => {
             bus.removeListener("stoppedAttacking", done);
+            bus.removeListener("death", onDeath);
             h.signal.removeEventListener("abort", done);
             resolve();
           };
+          // The pvp plugin keeps chasing the target after the bot itself dies.
+          const onDeath = (): void => {
+            botDied = true;
+            try {
+              bot.pvp.forceStop();
+            } catch {
+              /* ignore */
+            }
+            done();
+          };
           bus.once("stoppedAttacking", done);
+          bus.once("death", onDeath);
           h.signal.addEventListener("abort", done);
         });
+        if (botDied) return { ok: false, target: target.id, stopped: "bot_died" };
+        if (h.signal.aborted) throw new ToolError("CANCELLED", "pvp_attack was cancelled.");
         return { ok: true, target: target.id };
       } catch (e) {
         if (h.signal.aborted) throw new ToolError("CANCELLED", "pvp_attack was cancelled.");

@@ -9,7 +9,7 @@
 
 import { createBot, type Bot } from "mineflayer";
 import { ToolError, classifyConnectError } from "../util/errors.js";
-import { checkHost } from "../config.js";
+import { checkHost, RESOURCE_PACK_POLICY } from "../config.js";
 import { redactSecrets } from "../util/redact.js";
 import type { EventBus } from "./events.js";
 import type { WindowManager } from "./windows.js";
@@ -59,6 +59,8 @@ export class BotManager {
   private _status: ConnectionStatus = "disconnected";
   private lastOptions: ConnectOptions | null = null;
   private lastEndReason: string | null = null;
+  /** Kick reason seen just before the matching 'end' (which only says "socketClosed"). */
+  private lastKick: string | null = null;
   private detachEvents: (() => void) | null = null;
   private intentionalQuit = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -84,6 +86,12 @@ export class BotManager {
 
   botOrNull(): Bot | null {
     return this._bot;
+  }
+
+  /** "host:port" of the current or last connection, used to scope saved data per server. */
+  get serverAddress(): string | null {
+    if (!this.lastOptions) return null;
+    return `${this.lastOptions.host.toLowerCase()}:${this.lastOptions.port ?? 25565}`;
   }
 
   statusReport(): Record<string, unknown> {
@@ -252,12 +260,23 @@ export class BotManager {
     this.setStatus("connecting");
     const bot = createBot(this.buildBotOptions(opts) as any);
     this._bot = bot;
+    this.lastKick = null;
     // NOTE: intentionalQuit is reset by the intentional entry points
     // (connect/reconnect), NOT here — otherwise a manual disconnect that lands
     // while an auto-reconnect spawn is in flight would be silently undone.
 
     loadPlugins(bot);
     this.windows.attach(bot);
+    // mineflayer never answers resource-pack requests on its own; servers that
+    // require one stall the login or kick the bot.
+    bot.on("resourcePack", () => {
+      try {
+        if (RESOURCE_PACK_POLICY === "accept") bot.acceptResourcePack();
+        else if (RESOURCE_PACK_POLICY === "deny") bot.denyResourcePack();
+      } catch {
+        /* best effort */
+      }
+    });
     this.detachEvents = wireBotEvents(bot, this.events);
     this.attachLifecycle(bot);
 
@@ -324,18 +343,36 @@ export class BotManager {
 
   /** Permanent end/kicked handling (active after a successful spawn). */
   private attachLifecycle(bot: Bot): void {
+    // After death, running actions and pathfinder goals are meaningless (and
+    // a dynamic goal would walk the respawned bot straight back). Stop them.
+    bot.on("death", () => {
+      if (this._bot !== bot) return;
+      this.locks.cancelAll("died");
+      try {
+        const pf = (bot as any).pathfinder;
+        if (pf?.goal) {
+          pf.stop();
+          this.events.push("goal_cleared", { reason: "death" });
+        }
+      } catch {
+        /* best effort */
+      }
+    });
     bot.on("kicked", (reason: unknown) => {
       // Only act once online; login-window kicks are handled by the spawn Promise.
       if (this._bot !== bot || this._status !== "online") return;
       const r = this.redact(stringifyReason(reason));
-      this.lastEndReason = `kicked: ${r}`;
+      this.lastKick = `kicked: ${r}`;
+      this.lastEndReason = this.lastKick;
       this.events.push("kicked", { reason: r });
     });
     bot.on("end", (reason: unknown) => {
       // Only act once online; login-window ends are handled by the spawn Promise,
       // so we avoid double-incrementing the reconnect counter / spurious events.
       if (this._bot !== bot || this._status !== "online") return;
-      const r = this.redact(stringifyReason(reason));
+      // 'end' after a kick only says "socketClosed"; keep the kick reason.
+      const r = this.lastKick ?? this.redact(stringifyReason(reason));
+      this.lastKick = null;
       this.events.push("end", { reason: r });
       if (this.intentionalQuit) {
         this.teardown("disconnected", r);
@@ -396,6 +433,9 @@ export class BotManager {
   }
 
   private detachAndClearBot(): void {
+    // In-flight actions (fish, pvp, smelt, …) wait on game events that will
+    // never arrive once the connection is gone: cancel them.
+    this.locks.cancelAll("disconnected");
     this.detachEvents?.();
     this.detachEvents = null;
     this.windows.detachFromBot();

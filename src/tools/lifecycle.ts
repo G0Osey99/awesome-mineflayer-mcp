@@ -67,6 +67,24 @@ export function registerLifecycle(reg: Registrar): void {
   });
 
   reg({
+    name: "respond_resource_pack",
+    group: "lifecycle",
+    description:
+      "Accept or decline the server's latest resource-pack request (see the resourcePack event). Only needed when MCP_RESOURCE_PACK=ask; by default requests are accepted automatically. Works during login too.",
+    inputSchema: {
+      accept: z.boolean().describe("true to accept the pack, false to decline it"),
+    },
+    annotations: { title: "Respond to resource pack" },
+    handler: (args, ctx) => {
+      const bot = ctx.manager.botOrNull();
+      if (!bot) throw new ToolError("NOT_CONNECTED", "No bot is connected or connecting.");
+      if (args.accept) bot.acceptResourcePack();
+      else bot.denyResourcePack();
+      return { ok: true, accepted: args.accept };
+    },
+  });
+
+  reg({
     name: "respawn",
     group: "lifecycle",
     description: "Manually respawn after death (only needed when the bot was connected with respawn:false).",

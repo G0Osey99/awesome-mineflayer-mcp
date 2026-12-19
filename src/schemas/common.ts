@@ -11,6 +11,13 @@ export const coordsShape = {
   z: z.number().describe("Z world coordinate (integer for blocks)"),
 } as const;
 
+/** Like coordsShape, but optional: omit all three to use a window the server already opened. */
+export const optionalCoordsShape = {
+  x: z.number().optional().describe("X of the block; omit x/y/z to use the window that is already open"),
+  y: z.number().optional().describe("Y of the block"),
+  z: z.number().optional().describe("Z of the block"),
+} as const;
+
 /** Raw-shape fragment for an optional response detail level. */
 export const formatShape = {
   format: formatEnum

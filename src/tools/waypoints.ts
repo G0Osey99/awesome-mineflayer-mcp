@@ -39,24 +39,32 @@ export function registerWaypoints(reg: Registrar): void {
       } else {
         dimension = ctx.manager.botOrNull()?.game?.dimension ?? null;
       }
-      const wp: Waypoint = { name: args.name, x, y, z, dimension, ...(args.note ? { note: args.note } : {}) };
+      const server = ctx.manager.serverAddress;
+      const wp: Waypoint = { name: args.name, x, y, z, dimension, server, ...(args.note ? { note: args.note } : {}) };
       const map = loadWaypoints();
       map[args.name] = wp;
       saveWaypoints(map);
-      return { ok: true, waypoint: wp };
+      const warnings: string[] = [];
+      if (!dimension) warnings.push("Dimension unknown (no bot connected); goto_waypoint can't check it.");
+      if (!server) warnings.push("Server unknown (never connected); goto_waypoint can't check it.");
+      return { ok: true, waypoint: wp, ...(warnings.length ? { warnings } : {}) };
     },
   });
 
   reg({
     name: "list_waypoints",
     group: "waypoints",
-    description: "List all saved waypoints.",
-    inputSchema: {},
+    description:
+      "List saved waypoints, each with the server (host:port) it was saved on. Set thisServerOnly to hide ones saved on other servers.",
+    inputSchema: {
+      thisServerOnly: z.boolean().optional().describe("Only list waypoints saved on the current server"),
+    },
     annotations: { readOnlyHint: true, title: "List waypoints" },
-    handler: () => {
-      const map = loadWaypoints();
-      const waypoints = Object.values(map);
-      return { count: waypoints.length, waypoints };
+    handler: (args, ctx) => {
+      const current = ctx.manager.serverAddress;
+      let waypoints = Object.values(loadWaypoints());
+      if (args.thisServerOnly && current) waypoints = waypoints.filter((w) => !w.server || w.server === current);
+      return { currentServer: current, count: waypoints.length, waypoints };
     },
   });
 
@@ -84,6 +92,7 @@ export function registerWaypoints(reg: Registrar): void {
       name: z.string().min(1).describe("Waypoint name to travel to"),
       range: z.number().min(0).optional().describe("How close to get, in blocks (default 1)"),
       timeout: z.number().int().min(1).optional().describe("Max ms to spend navigating (default 60000)"),
+      force: z.boolean().optional().describe("Go even if the waypoint was saved on a different server"),
     },
     annotations: { title: "Go to waypoint" },
     handler: async (args, ctx) => {
@@ -92,6 +101,14 @@ export function registerWaypoints(reg: Registrar): void {
       if (!wp) {
         const names = Object.keys(loadWaypoints());
         throw new ToolError("NOT_FOUND", `No waypoint named "${args.name}".`, names.length ? [`Known: ${names.join(", ")}`] : ["Save one with set_waypoint first."]);
+      }
+      const curServer = ctx.manager.serverAddress;
+      if (!args.force && wp.server && curServer && wp.server !== curServer) {
+        throw new ToolError(
+          "UNSUPPORTED",
+          `Waypoint "${wp.name}" was saved on ${wp.server}, but the bot is on ${curServer}.`,
+          ["Pass force: true if it is the same world under another address."],
+        );
       }
       const curDim = bot.game?.dimension ?? null;
       if (wp.dimension && curDim && wp.dimension !== curDim) {

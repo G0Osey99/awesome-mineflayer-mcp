@@ -24,6 +24,7 @@ export type ErrorCode =
   | "INVENTORY_FULL_NO_CHEST" // collect filled inventory with nowhere to deposit
   | "DIGGING_ABORTED" // dig was interrupted before completion
   | "NO_WINDOW" // no container/window is currently open
+  | "WINDOW_OPEN" // a window is open, so inventory-slot clicks would land in it
   | "PLUGIN_MISSING" // a required mineflayer plugin is not loaded
   | "UNSUPPORTED" // the action is not supported on this server/version/gamemode
   | "FORBIDDEN" // blocked by a configured safety policy (command/host allow-deny)

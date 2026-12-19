@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { Vec3 } from "vec3";
 import type { Registrar } from "./registry.js";
-import { coordsShape, itemRef } from "../schemas/common.js";
+import { itemRef, optionalCoordsShape } from "../schemas/common.js";
 import { ToolError } from "../util/errors.js";
 import { resolveItem } from "../util/resolve.js";
 import { serializeItem } from "../util/serialize.js";
@@ -25,17 +25,21 @@ export function registerFurnace(reg: Registrar): void {
     name: "open_furnace",
     group: "furnace",
     description:
-      "Open the furnace (or blast furnace / smoker) at the given coordinates and return its current contents. Keeps the window open for subsequent furnace_action / furnace_status calls.",
-    inputSchema: { ...coordsShape },
+      "Open the furnace (or blast furnace / smoker) at the given coordinates and return its current contents. Omit the coordinates to take over a furnace window the server already opened (e.g. /smelt). Keeps the window open for subsequent furnace_action / furnace_status calls.",
+    inputSchema: { ...optionalCoordsShape },
     annotations: { title: "Open furnace" },
     timeoutMs: DEFAULT_ACTION_TIMEOUT_MS,
     handler: async (args, ctx) => {
       const bot = ctx.manager.requireBot();
+      if (args.x == null || args.y == null || args.z == null) {
+        const f = await ctx.windows.requireFurnace();
+        return { ok: true, adopted: true, status: furnaceStatus(f) };
+      }
       const block = bot.blockAt(new Vec3(args.x, args.y, args.z));
       if (!block) {
         throw new ToolError("NOT_FOUND", `No block at (${args.x}, ${args.y}, ${args.z}).`);
       }
-      const f = await bot.openFurnace(block);
+      const f = await ctx.windows.openWith(() => bot.openFurnace(block));
       ctx.windows.set("furnace", f);
       return { ok: true, status: furnaceStatus(f) };
     },
@@ -56,7 +60,7 @@ export function registerFurnace(reg: Registrar): void {
     timeoutMs: DEFAULT_ACTION_TIMEOUT_MS,
     handler: async (args, ctx) => {
       const bot = ctx.manager.requireBot();
-      const f = ctx.windows.requireFurnace();
+      const f = await ctx.windows.requireFurnace();
       if (args.op === "put") {
         if (args.slot === "output") {
           throw new ToolError("INVALID_ARGS", "Cannot put items into the output slot; use op=take.");
@@ -84,8 +88,8 @@ export function registerFurnace(reg: Registrar): void {
       "Read the currently-open furnace's input/fuel/output items and fuel/smelt progress (0..1). Requires an open furnace.",
     inputSchema: {},
     annotations: { readOnlyHint: true, title: "Furnace status" },
-    handler: (_args, ctx) => {
-      const f = ctx.windows.requireFurnace();
+    handler: async (_args, ctx) => {
+      const f = await ctx.windows.requireFurnace();
       return furnaceStatus(f);
     },
   });
@@ -131,11 +135,11 @@ export function registerFurnace(reg: Registrar): void {
               `No block at (${args.furnacePos.x}, ${args.furnacePos.y}, ${args.furnacePos.z}).`,
             );
           }
-          f = await bot.openFurnace(block);
+          f = await ctx.windows.openWith(() => bot.openFurnace(block));
           ctx.windows.set("furnace", f);
           openedHere = true;
         } else {
-          f = ctx.windows.requireFurnace();
+          f = await ctx.windows.requireFurnace();
         }
 
         // Load fuel if the furnace has none/low fuel, and load the input.
@@ -176,6 +180,12 @@ export function registerFurnace(reg: Registrar): void {
 
         while (smelted < want) {
           if (h.signal.aborted) throw new ToolError("CANCELLED", "smelt_item was cancelled");
+          if ((bot as { currentWindow?: unknown }).currentWindow !== f) {
+            throw new ToolError(
+              "NO_WINDOW",
+              `The furnace window was closed or replaced by the server after producing ${smelted} item(s).`,
+            );
+          }
 
           // Collect any finished output.
           if (f.outputItem?.()) {
@@ -214,12 +224,7 @@ export function registerFurnace(reg: Registrar): void {
         throw e instanceof ToolError ? e : new ToolError("INTERNAL", String((e as Error)?.message ?? e));
       } finally {
         if (openedHere) {
-          try {
-            f?.close?.();
-          } catch {
-            /* ignore */
-          }
-          ctx.windows.clear();
+          ctx.windows.closeIfCurrent(f);
         }
         h.release();
       }

@@ -13,6 +13,8 @@ export interface Waypoint {
   y: number;
   z: number;
   dimension?: string | null;
+  /** "host:port" the waypoint was saved on (absent for waypoints saved before 1.4). */
+  server?: string | null;
   note?: string;
 }
 

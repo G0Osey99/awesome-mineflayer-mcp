@@ -146,6 +146,7 @@ For Microsoft auth in a headless setup, run `setup` once locally first (or point
 | `MCP_PROXIMITY_RADIUS` | `32` | Radius (blocks) for proximity-filtered events (entity spawns, sounds). |
 | `MCP_ACTION_TIMEOUT_MS` | `60000` | Default timeout for long actions when the caller omits one. |
 | `MCP_DEFAULT_HOST` / `MCP_DEFAULT_PORT` | — | Default server to auto-connect on startup. |
+| `MCP_RESOURCE_PACK` | `accept` | How to answer server resource-pack requests: `accept`, `deny`, or `ask` (answer with `respond_resource_pack`). Some servers stall login or kick until a pack is accepted. |
 | `MCP_DEFAULT_USERNAME` | — | Default account name (offline) or email (microsoft). |
 | `MCP_DEFAULT_AUTH` | `offline` | Default auth mode: `offline` or `microsoft`. |
 | `MCP_DEFAULT_VERSION` | auto | Force a protocol version for the default account. |

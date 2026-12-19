@@ -19,6 +19,7 @@ export function registerInventory(reg: Registrar): void {
     annotations: { title: "Equip item" },
     handler: async (args, ctx) => {
       const bot = ctx.manager.requireBot();
+      ctx.windows.assertNoWindow("equip_item");
       const id = resolveItem(bot.registry as any, args.item).id;
       await bot.equip(id, args.destination);
       return { ok: true, item: args.item, destination: args.destination };
@@ -35,6 +36,7 @@ export function registerInventory(reg: Registrar): void {
     annotations: { title: "Unequip item" },
     handler: async (args, ctx) => {
       const bot = ctx.manager.requireBot();
+      ctx.windows.assertNoWindow("unequip_item");
       await bot.unequip(args.destination);
       return { ok: true, destination: args.destination };
     },
@@ -53,6 +55,7 @@ export function registerInventory(reg: Registrar): void {
     annotations: { title: "Toss item" },
     handler: async (args, ctx) => {
       const bot = ctx.manager.requireBot();
+      ctx.windows.assertNoWindow("toss_item");
       if (args.slot != null) {
         const it = bot.inventory.slots[args.slot];
         if (!it) throw new ToolError("NOT_FOUND", `No item in inventory slot ${args.slot}.`);

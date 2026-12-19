@@ -5,6 +5,8 @@ import { Vec3 } from "vec3";
 import pathfinderPkg from "mineflayer-pathfinder";
 import type * as PF from "mineflayer-pathfinder";
 import type { Bot } from "mineflayer";
+import type { Entity } from "prismarine-entity";
+import type { ToolContext } from "../context.js";
 
 // CommonJS package — default-import + destructure for Node ESM compatibility.
 // Runtime values come from the destructure; types come from the `PF` namespace.
@@ -115,6 +117,67 @@ function buildGoal(spec: GoalSpec, bot: Bot): PF.goals.Goal {
     default:
       throw new ToolError("INVALID_ARGS", `Unknown goalType "${t}".`);
   }
+}
+
+/** Stops the previous follow watcher, if any (one per process: there is one bot). */
+let stopFollowWatch: (() => void) | null = null;
+
+/**
+ * Follow `target` with a dynamic GoalFollow, and keep it honest: GoalFollow
+ * holds the entity object forever, so when the target despawns (left range,
+ * died, relogged) the bot would walk to its last position and stand there
+ * "following". A player who comes back within 10s (respawn, relog, re-entering
+ * range) is picked up again under the new entity; otherwise following stops
+ * with a follow_lost event.
+ */
+function followWithWatch(bot: Bot, ctx: ToolContext, target: Entity, range: number): void {
+  stopFollowWatch?.();
+  const username = (target as { username?: string }).username ?? null;
+  let current = target;
+  let goal = new goals.GoalFollow(current, range);
+  let graceTimer: ReturnType<typeof setTimeout> | null = null;
+  bot.pathfinder.setGoal(goal, true);
+
+  const lost = (reason: string): void => {
+    cleanup();
+    if (bot.pathfinder.goal === goal) bot.pathfinder.stop();
+    ctx.events.push("follow_lost", { entityId: current.id, username, reason });
+  };
+  const onGone = (e: Entity): void => {
+    if (e?.id !== current.id) return;
+    if (!username) return lost("target despawned");
+    graceTimer = setTimeout(() => lost("target did not reappear"), 10_000);
+  };
+  const onSpawn = (e: Entity): void => {
+    if (!graceTimer || !username || (e as { username?: string })?.username !== username) return;
+    clearTimeout(graceTimer);
+    graceTimer = null;
+    current = e;
+    goal = new goals.GoalFollow(current, range);
+    bot.pathfinder.setGoal(goal, true);
+  };
+  const onGoalUpdated = (): void => {
+    // Someone set a different goal (goto, stop, …): stop watching.
+    if (bot.pathfinder.goal !== goal) cleanup();
+  };
+  const onDeath = (): void => cleanup();
+
+  const cleanup = (): void => {
+    if (graceTimer) clearTimeout(graceTimer);
+    graceTimer = null;
+    bot.removeListener("entityGone", onGone);
+    bot.removeListener("entitySpawn", onSpawn);
+    bot.removeListener("goal_updated" as any, onGoalUpdated);
+    bot.removeListener("death", onDeath);
+    bot.removeListener("end", onDeath);
+    if (stopFollowWatch === cleanup) stopFollowWatch = null;
+  };
+  bot.on("entityGone", onGone);
+  bot.on("entitySpawn", onSpawn);
+  bot.on("goal_updated" as any, onGoalUpdated);
+  bot.on("death", onDeath);
+  bot.on("end", onDeath);
+  stopFollowWatch = cleanup;
 }
 
 export function registerMovement(reg: Registrar): void {
@@ -235,7 +298,7 @@ export function registerMovement(reg: Registrar): void {
       const bot = ctx.manager.requireBot();
       const e = bot.entities[args.entityId];
       if (!e) throw new ToolError("NOT_FOUND", `No entity with id ${args.entityId} is currently tracked.`);
-      bot.pathfinder.setGoal(new goals.GoalFollow(e, args.range ?? 2), true);
+      followWithWatch(bot, ctx, e, args.range ?? 2);
       return { ok: true };
     },
   });

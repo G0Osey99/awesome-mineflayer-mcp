@@ -25,6 +25,7 @@ export function registerSurvival(reg: Registrar): void {
     handler: (args, ctx) => {
       const bot = ctx.manager.requireBot();
       const autoEat = (bot as any).autoEat;
+      ctx.windows.forgetAutoEatPause();
       if (args.enabled) autoEat.enableAuto();
       else autoEat.disableAuto();
       return { ok: true, enabled: autoEat.enabled };
@@ -78,6 +79,7 @@ export function registerSurvival(reg: Registrar): void {
     annotations: { title: "Eat now" },
     handler: async (args, ctx) => {
       const bot = ctx.manager.requireBot();
+      ctx.windows.assertNoWindow("autoeat_eat");
       const autoEat = (bot as any).autoEat;
       try {
         await autoEat.eat({
@@ -137,6 +139,7 @@ export function registerSurvival(reg: Registrar): void {
     annotations: { title: "Equip all armor" },
     handler: async (_args, ctx) => {
       const bot = ctx.manager.requireBot();
+      ctx.windows.assertNoWindow("armor_equip_all");
       await (bot as any).armorManager.equipAll();
       return { ok: true };
     },

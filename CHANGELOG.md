@@ -14,6 +14,53 @@ All notable changes to this project are documented here. This project adheres to
 
 ### Fixed
 
+- **Server-opened windows are now tracked.** `read_open_container` (and
+  `close_window`) work on GUIs the server opens itself (plugin menus, NPC
+  shops, `/enderchest`), and report the window's title, type, and source, plus
+  item custom names and lore. Window tracking follows `bot.currentWindow`, so a
+  window the server swaps in is no longer mistaken for the one a tool opened.
+  `get_state` shows `openWindow`; the `windowOpen` event includes the title.
+- `container_deposit` / `container_withdraw` refuse server-opened windows
+  unless `force: true`, since menus treat item clicks as buttons.
+- When the server closes a window, its inventory section is copied back to
+  `bot.inventory` (mineflayer only does this for bot-initiated closes).
+- `smelt_item`, `enchant_item`, and `anvil_combine` no longer close a window the
+  server has already replaced; `smelt_item` stops with `NO_WINDOW` instead of
+  polling a furnace the server closed.
+- **Actions no longer hang when the connection drops.** A kick or disconnect
+  cancels the running action, and any tool still waiting fails with
+  `NOT_CONNECTED` instead of never returning. `get_connection_status` keeps the
+  kick reason instead of reporting `socketClosed`.
+- **Death stops actions and pathfinder goals** (emits `goal_cleared`), so a
+  dynamic goal no longer walks the respawned bot back. `pvp_attack` returns
+  `stopped: "bot_died"` when the bot dies mid-fight.
+- `fish` checks that a fishing rod is held, can be cancelled, and gives up after
+  `timeoutMs` (default 120 s).
+- **Inventory tools refuse to run while a window is open** (`WINDOW_OPEN`):
+  equip/unequip/toss, crafting, eating, armor, `place_block` with `itemName`,
+  `write_book`, and the build tools. mineflayer sends their inventory-slot
+  clicks to the open window, which could press menu buttons. Auto-eat pauses
+  and armor auto-equip skips while a window is open.
+- **Resource-pack requests are answered** (`MCP_RESOURCE_PACK`, default
+  `accept`); new `respond_resource_pack` tool for `ask` mode. The
+  `resourcePack` event now reports `url`, `uuid`, and `hash` correctly.
+- **Server-side changes are reported:** new `inventoryChanged` (debounced) and
+  `game` (gamemode/dimension) events; `bot://inventory` updates on inventory,
+  held-item, and connection-status changes; `heldItemChanged` includes the slot.
+- **`follow_entity` notices a lost target.** It re-acquires a player who
+  respawns or relogs within 10 s, otherwise stops with a `follow_lost` event.
+- **Server-opened furnace, merchant, enchanting, and anvil windows can be used.**
+  `open_furnace`, `open_villager`, `enchant_item`, and `anvil_combine` take
+  over the open window when called without coordinates / entity id, and
+  `furnace_action`, `smelt_item`, and `trade_with_villager` do so automatically.
+- A failed `open_*` (wrong block type) no longer leaves a stray window open.
+- **Waypoints record the server** (`host:port`) they were saved on;
+  `goto_waypoint` refuses a waypoint from another server unless `force` is set,
+  and `list_waypoints` can filter to the current server.
+- `mount_entity` / `dismount` wait for the server to confirm and report
+  failure; `dismount` and `steer_vehicle` error when not riding anything.
+- `update_sign` validates line count/length and reports whether the server
+  accepted the text (`verified`); `write_book` checks the slot and times out.
 - **`physicTick` deprecation warning.** `mineflayer-pvp` (unmaintained) listens on
   the deprecated `physicTick` event; its listener is now attached to `physicsTick`.
 - Empty or unexpanded `${...}` values in `MCP_DEFAULT_HOST` / `_USERNAME` /
