@@ -26,6 +26,16 @@ export function defaultProfilesFolder(): string {
   return path.join(configHome(), "profiles");
 }
 
+/**
+ * Read a string env var, treating empty values and unexpanded `${...}`
+ * placeholders (e.g. an unset Claude plugin option) as unset.
+ */
+function envStr(name: string): string | undefined {
+  const v = process.env[name]?.trim();
+  if (!v || /^\$\{[^}]*\}$/.test(v)) return undefined;
+  return v;
+}
+
 export interface StoredAccount {
   host: string;
   port?: number;
@@ -82,9 +92,9 @@ export function resolveDefaultConnect(): ResolvedDefault {
   const cfg = loadConfig();
   const fileAcct = cfg.account ?? null;
 
-  const host = process.env.MCP_DEFAULT_HOST?.trim() || fileAcct?.host;
-  const username = process.env.MCP_DEFAULT_USERNAME?.trim() || fileAcct?.username;
-  const authEnv = process.env.MCP_DEFAULT_AUTH?.trim();
+  const host = envStr("MCP_DEFAULT_HOST") || fileAcct?.host;
+  const username = envStr("MCP_DEFAULT_USERNAME") || fileAcct?.username;
+  const authEnv = envStr("MCP_DEFAULT_AUTH");
   const auth: "offline" | "microsoft" =
     authEnv === "offline" || authEnv === "microsoft" ? authEnv : (fileAcct?.auth ?? "offline");
 
@@ -92,7 +102,7 @@ export function resolveDefaultConnect(): ResolvedDefault {
     return { opts: null, autoConnect: false, source: "none", account: null };
   }
 
-  const portEnv = process.env.MCP_DEFAULT_PORT;
+  const portEnv = envStr("MCP_DEFAULT_PORT");
   const portParsed = portEnv ? Number.parseInt(portEnv, 10) : fileAcct?.port;
   const port = portParsed && Number.isFinite(portParsed) ? portParsed : undefined;
   const version = process.env.MCP_DEFAULT_VERSION?.trim() || fileAcct?.version || undefined;
@@ -112,7 +122,7 @@ export function resolveDefaultConnect(): ResolvedDefault {
     ...(profilesFolder ? { profilesFolder } : {}),
   };
 
-  const usedEnv = Boolean(process.env.MCP_DEFAULT_HOST?.trim() || process.env.MCP_DEFAULT_USERNAME?.trim());
+  const usedEnv = Boolean(envStr("MCP_DEFAULT_HOST") || envStr("MCP_DEFAULT_USERNAME"));
   const autoConnect = envBool(process.env.MCP_AUTO_CONNECT) ?? cfg.autoConnect ?? true;
 
   return {

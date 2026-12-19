@@ -42,6 +42,24 @@ awesome-mineflayer-mcp
 
 The server speaks MCP over **stdio**, so it is normally launched by your MCP client rather than run by hand.
 
+## Install as a Claude plugin (Claude Desktop / Claude Code)
+
+This repo is also a Claude plugin marketplace. In the **Claude desktop app** (Code tab) or Claude Code, add the marketplace and install the plugin:
+
+```text
+/plugin marketplace add G0Osey99/awesome-mineflayer-mcp
+/plugin install awesome-mineflayer-mcp@awesome-mineflayer-mcp
+```
+
+Or from a terminal:
+
+```bash
+claude plugin marketplace add G0Osey99/awesome-mineflayer-mcp
+claude plugin install awesome-mineflayer-mcp@awesome-mineflayer-mcp
+```
+
+The plugin runs the server with `npx -y awesome-mineflayer-mcp`. It has optional settings (server host, port, username, auth mode) for the [default account](#autonomous-operation-default-account); set them with `/plugin configure awesome-mineflayer-mcp@awesome-mineflayer-mcp`. Leave them empty to use `npx awesome-mineflayer-mcp setup` or call `connect_bot` instead.
+
 ## Use with an MCP client
 
 Add it to your client's MCP server configuration. The recommended form uses `npx` so you always get the latest published build:

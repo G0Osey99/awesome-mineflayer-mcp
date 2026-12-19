@@ -87,4 +87,15 @@ describe("account-config", () => {
     expect(r.opts).toMatchObject({ host: "only-env", username: "EnvOnly", auth: "microsoft" });
     expect(r.source).toBe("env");
   });
+
+  it("treats unexpanded ${...} placeholders and empty values as unset", () => {
+    saveConfig({ account: { host: "file-host", port: 25570, username: "FileBot", auth: "offline" } });
+    process.env.MCP_DEFAULT_HOST = "${user_config.host}";
+    process.env.MCP_DEFAULT_USERNAME = "";
+    process.env.MCP_DEFAULT_PORT = "${user_config.port}";
+    process.env.MCP_DEFAULT_AUTH = "${user_config.auth}";
+    const r = resolveDefaultConnect();
+    expect(r.source).toBe("file");
+    expect(r.opts).toMatchObject({ host: "file-host", port: 25570, username: "FileBot", auth: "offline" });
+  });
 });

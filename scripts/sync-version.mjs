@@ -29,4 +29,15 @@ sj.version = version;
 for (const p of sj.packages ?? []) if (p.registryType === "npm") p.version = version;
 fs.writeFileSync(sjPath, JSON.stringify(sj, null, 2) + "\n");
 
-console.log(`sync-version: set ${version} in src/config.ts and server.json`);
+// .claude-plugin/{plugin,marketplace}.json → plugin + marketplace entry version
+const pjPath = path.join(root, ".claude-plugin", "plugin.json");
+const pj = JSON.parse(fs.readFileSync(pjPath, "utf8"));
+pj.version = version;
+fs.writeFileSync(pjPath, JSON.stringify(pj, null, 2) + "\n");
+
+const mpPath = path.join(root, ".claude-plugin", "marketplace.json");
+const mp = JSON.parse(fs.readFileSync(mpPath, "utf8"));
+for (const p of mp.plugins ?? []) if (p.name === pj.name) p.version = version;
+fs.writeFileSync(mpPath, JSON.stringify(mp, null, 2) + "\n");
+
+console.log(`sync-version: set ${version} in src/config.ts, server.json, and .claude-plugin/`);

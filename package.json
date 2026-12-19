@@ -40,7 +40,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "docs:tools": "node scripts/gen-catalog.mjs",
     "docs:tools:check": "node scripts/gen-catalog.mjs --check",
-    "version": "node scripts/sync-version.mjs && git add src/config.ts server.json",
+    "version": "node scripts/sync-version.mjs && git add src/config.ts server.json .claude-plugin",
     "prepare": "npm run build"
   },
   "keywords": [

@@ -3,6 +3,22 @@
 All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Claude plugin marketplace.** `.claude-plugin/marketplace.json` + `plugin.json`
+  let Claude Desktop (Code tab) and Claude Code install the server with
+  `/plugin marketplace add G0Osey99/awesome-mineflayer-mcp`. Optional plugin
+  settings map to the `MCP_DEFAULT_*` default-account env vars.
+
+### Fixed
+
+- **`physicTick` deprecation warning.** `mineflayer-pvp` (unmaintained) listens on
+  the deprecated `physicTick` event; its listener is now attached to `physicsTick`.
+- Empty or unexpanded `${...}` values in `MCP_DEFAULT_HOST` / `_USERNAME` /
+  `_PORT` / `_AUTH` are treated as unset, so they fall back to the config file.
+
 ## [1.3.2]
 
 ### Fixed
