@@ -10,7 +10,7 @@
       "name": "awesome-mineflayer-mcp",
       "source": "./",
       "description": "Control a Mineflayer Minecraft bot with 120+ MCP tools: move, mine, craft, fight, build, and see.",
-      "version": "1.3.2"
+      "version": "1.4.0"
     }
   ]
 }

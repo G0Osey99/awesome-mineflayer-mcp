@@ -1,7 +1,7 @@
 {
   "name": "awesome-mineflayer-mcp",
   "displayName": "Awesome Mineflayer MCP",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "description": "Control a Mineflayer Minecraft bot with 120+ MCP tools: move, mine, craft, fight, build, and see.",
   "author": {
     "name": "Ryker Geesaman",
